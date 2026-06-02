@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<title>Food Waste Full System</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<meta name="google-site-verification" content="dv9BNfzKAo5xwxRBTuSiiDqNfmnnyZojNagFAEa0a-A" />
+
+<style>
+body{
+margin:0;
+font-family:Arial;
+background:linear-gradient(135deg,#eaf3ff,#f7f9ff);
+}
+
+.container{
+max-width:1100px;
+margin:auto;
+padding:20px;
+}
+
+h1{text-align:center;}
+
+.grid{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:15px;
+}
+
+.card{
+background:white;
+padding:15px;
+border-radius:15px;
+box-shadow:0 5px 15px rgba(0,0,0,0.08);
+}
+
+input{
+width:100%;
+padding:10px;
+margin-bottom:8px;
+border-radius:8px;
+border:1px solid #ddd;
+}
+
+button{
+width:100%;
+padding:10px;
+background:#4a90e2;
+color:white;
+border:none;
+border-radius:8px;
+cursor:pointer;
+}
+
+button:hover{background:#2f78d6;}
+
+li{
+list-style:none;
+background:#f5f7ff;
+padding:10px;
+margin-bottom:6px;
+border-radius:10px;
+}
+
+.stats{
+display:flex;
+gap:10px;
+margin-bottom:10px;
+}
+
+.box{
+flex:1;
+background:#fff;
+padding:10px;
+border-radius:10px;
+text-align:center;
+}
+small{color:gray;}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🌍 Food Waste Smart System</h1>
+
+<div class="grid">
+
+<!-- CHAT -->
+<div class="card">
+<h2>💬 Chat</h2>
+
+<input id="chatInput" placeholder="Type message...">
+<button onclick="sendChat()">Send</button>
+
+<ul id="chatList"></ul>
+</div>
+
+<!-- WASTE -->
+<div class="card">
+<h2>🍱 Waste Tracker</h2>
+
+<div class="stats">
+<div class="box">Waste<br><span id="totalWaste">0g</span></div>
+<div class="box">Items<br><span id="totalItems">0</span></div>
+<div class="box">Cost<br><span id="totalCost">$0</span></div>
+</div>
+
+<input id="food" placeholder="Food">
+<input id="weight" type="number" placeholder="Weight (g)">
+<input id="cost" type="number" placeholder="Cost ($)">
+<input id="reason" placeholder="Reason (expired, leftover...)">
+
+<button onclick="addWaste()">Add Waste</button>
+
+<ul id="foodList"></ul>
+
+<canvas id="pieChart"></canvas>
+</div>
+
+<!-- RESCUE -->
+<div class="card">
+<h2>🍞 Food Rescue</h2>
+
+<input id="rFood" placeholder="Food">
+<input id="rLoc" placeholder="Location">
+
+<button onclick="addRescue()">Post</button>
+
+<ul id="rList"></ul>
+</div>
+
+</div>
+</div>
+
+<script>
+
+/* ================= FIREBASE ================= */
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBsYlUWDFBwl4VeZOrGOGC3IDsSmDl4IqI",
+  authDomain: "food-waste-34771.firebaseapp.com",
+  projectId: "food-waste-34771",
+  storageBucket: "food-waste-34771.firebasestorage.app",
+  messagingSenderId: "29594048877",
+  appId: "1:29594048877:web:c1250d811a45398719e264"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+/* ================= CHAT ================= */
+
+function sendChat(){
+
+let msg=document.getElementById("chatInput");
+if(msg.value=="") return;
+
+db.collection("chats").add({
+text:msg.value,
+time:new Date()
+});
+
+msg.value="";
+}
+
+db.collection("chats")
+.orderBy("time")
+.onSnapshot(snap=>{
+
+let list=document.getElementById("chatList");
+list.innerHTML="";
+
+snap.forEach(doc=>{
+
+let c=doc.data();
+
+let li=document.createElement("li");
+li.innerHTML=`💬 ${c.text}<br><small>${new Date(c.time.seconds*1000).toLocaleString()}</small>`;
+
+list.appendChild(li);
+
+});
+
+});
+
+/* ================= WASTE ================= */
+
+function addWaste(){
+
+db.collection("waste").add({
+food:food.value,
+weight:Number(weight.value),
+cost:Number(cost.value),
+reason:reason.value,
+time:new Date()
+});
+
+food.value="";
+weight.value="";
+cost.value="";
+reason.value="";
+}
+
+let pie;
+
+db.collection("waste")
+.orderBy("time","desc")
+.onSnapshot(snap=>{
+
+let list=document.getElementById("foodList");
+list.innerHTML="";
+
+let totalW=0;
+let totalC=0;
+let count=0;
+
+let reasonMap={};
+
+snap.forEach(doc=>{
+
+let w=doc.data();
+
+totalW+=w.weight;
+totalC+=w.cost;
+count++;
+
+if(w.reason){
+if(!reasonMap[w.reason]) reasonMap[w.reason]=0;
+reasonMap[w.reason]++;
+}
+
+let li=document.createElement("li");
+li.innerHTML=`
+🍱 <b>${w.food}</b><br>
+⚖️ ${w.weight}g | 💰 ${w.cost}$<br>
+❗ ${w.reason}
+`;
+
+list.appendChild(li);
+
+});
+
+/* STATS */
+document.getElementById("totalWaste").innerText=totalW+"g";
+document.getElementById("totalItems").innerText=count;
+document.getElementById("totalCost").innerText="$"+totalC;
+
+/* PIE CHART */
+let ctx=document.getElementById("pieChart");
+
+if(pie) pie.destroy();
+
+pie=new Chart(ctx,{
+type:"pie",
+data:{
+labels:Object.keys(reasonMap),
+datasets:[{
+data:Object.values(reasonMap)
+}]
+}
+});
+
+});
+
+/* ================= RESCUE ================= */
+
+function addRescue(){
+
+db.collection("rescue").add({
+food:rFood.value,
+loc:rLoc.value,
+claimed:false,
+claimedBy:"",
+time:new Date()
+});
+
+rFood.value="";
+rLoc.value="";
+}
+
+db.collection("rescue")
+.onSnapshot(snap=>{
+
+let list=document.getElementById("rList");
+list.innerHTML="";
+
+snap.forEach(doc=>{
+
+let r=doc.data();
+
+let li=document.createElement("li");
+
+li.innerHTML=`
+<b>${r.food}</b><br>
+📍 ${r.loc}<br>
+${
+r.claimed
+? "✅ Claimed by " + r.claimedBy
+: `<button onclick="claim('${doc.id}')">Claim</button>`
+}
+`;
+
+list.appendChild(li);
+
+});
+
+});
+
+function claim(id){
+
+let name=prompt("Your name?");
+if(!name) return;
+
+db.collection("rescue").doc(id).update({
+claimed:true,
+claimedBy:name
+});
+
+}
+
+</script>
+
+</body>
+</html>
